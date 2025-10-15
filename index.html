@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sistema 3×3 — CG & SOR</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#111935; --panel-2:#0f1430;
+    --muted:#a8b0c2; --text:#eaf0ff; --accent:#6aa8ff; --accent-2:#8ef1c7;
+    --shadow: 0 10px 30px rgba(0,0,0,.35); --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; color:var(--text);
+    background: radial-gradient(1200px 800px at 20% -10%, #17224a 0%, var(--bg) 60%),
+                radial-gradient(1200px 800px at 120% 110%, #1a2550 0%, var(--bg) 60%);
+    font:16px/1.45 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial;
+  }
+  .container{max-width:1100px; margin:0 auto; padding:0 20px 28px}
+  header{
+    padding:22px 20px 6px; display:flex; gap:16px; align-items:center; justify-content:space-between;
+  }
+  .brand{display:flex; align-items:center; gap:12px}
+  .logo{width:42px; height:42px; border-radius:12px; background:linear-gradient(135deg,#6aa8ff,#bde0ff); box-shadow:var(--shadow)}
+  h1{margin:0; font-size:20px; letter-spacing:.3px}
+  .pill{display:inline-block; padding:4px 8px; border-radius:999px; font-size:12px; font-weight:700; color:#122; background:#bde0ff}
+  .controls{display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+  button{
+    appearance:none; border:0; padding:10px 14px; border-radius:12px; cursor:pointer;
+    background:linear-gradient(135deg, var(--accent), #7ec5ff); color:#071022; font-weight:800;
+    box-shadow:0 8px 20px rgba(106,168,255,.35); transition:transform .08s ease, filter .15s ease;
+  }
+  button.secondary{ background:linear-gradient(135deg, var(--accent-2), #c7ffe8); box-shadow:0 8px 20px rgba(142,241,199,.3) }
+  button:hover{ filter:brightness(1.05) } button:active{ transform:translateY(1px) }
+  .input{display:flex; align-items:center; gap:8px; background:var(--panel-2); border:1px solid rgba(255,255,255,.08); padding:8px 10px; border-radius:10px; color:var(--muted)}
+  .input input{ width:90px; background:transparent; border:0; outline:none; color:var(--text); font-weight:800; text-align:center }
+
+  .card{ background: linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.00));
+         border:1px solid rgba(255,255,255,.08); border-radius:var(--radius); box-shadow:var(--shadow); margin-top:14px }
+  .panel{ padding:18px; background:var(--panel); border-radius:var(--radius) }
+  .section-title{ font-weight:800; margin:0 0 10px; font-size:14px; letter-spacing:.4px; text-transform:uppercase; color:#cfe2ff }
+
+  /* RESULTADOS */
+  .equations{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    background:rgba(255,255,255,.03); border:1px dashed rgba(255,255,255,.15); padding:10px; border-radius:10px; color:#dbe7ff}
+  .sol{ display:flex; gap:12px; flex-wrap:wrap; align-items:center;
+        background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); padding:10px; border-radius:10px }
+  .sol strong{ color:#cfe2ff }
+  .sol span{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+             background:#0d132b; padding:6px 8px; border-radius:8px }
+
+  /* TABLA */
+  .table-wrap{ max-height:380px; overflow:auto; border-radius:12px; border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.03) }
+  table{ width:100%; border-collapse:separate; border-spacing:0; font-variant-numeric: tabular-nums }
+  th, td{ padding:10px 12px; border-bottom:1px solid rgba(255,255,255,.06) }
+  th{ position:sticky; top:0; background:rgba(16,25,53,.96); backdrop-filter:saturate(140%) blur(4px);
+      text-align:left; color:#cfe2ff; font-weight:800; z-index:2 }
+  tbody tr:nth-child(odd){ background:rgba(255,255,255,.02) }
+  tbody tr:hover{ background:rgba(255,255,255,.04) }
+  td.num{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; text-align:right }
+  .note{ color:var(--muted); font-size:13px; margin-top:8px }
+
+  /* GRÁFICO RESIDUO */
+  canvas.plot{ display:block; width:100%; height:220px; border-radius:12px; background:#0d132b; margin-top:10px }
+
+  /* 3D */
+  canvas#scene{ display:block; width:100%; height:360px; border-radius:12px; background:#0d132b }
+</style>
+</head>
+<body>
+  <header class="container">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"></div>
+      <div>
+        <h1>Sistema 3×3 — Gradiente Conjugado (CG) y SOR</h1>
+        <div class="pill">Ejemplo: concentración de fármaco en vena (3 incógnitas)</div>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="btnCG">Resolver con CG</button>
+      <button id="btnSOR" class="secondary">Resolver con SOR</button>
+      <div class="input" title="Parámetro ω para SOR">
+        <span>ω</span><input id="omega" type="number" step="0.01" min="0.05" max="1.95" value="1.10">
+      </div>
+      <div class="input" title="Tolerancia para ambos métodos">
+        <span>tol</span><input id="tol" type="text" value="1e-6">
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- RESULTADOS -->
+    <section class="card panel">
+      <div class="section-title">Sistema lineal</div>
+      <div class="equations">
+        <div>3·C₁ − C₂ + 0·C₃ = 2.0</div>
+        <div>−C₁ + 3·C₂ − C₃ = 0</div>
+        <div>0·C₁ − C₂ + 3·C₃ = 0.5</div>
+      </div>
+
+      <div class="section-title" style="margin-top:14px;">Resultado</div>
+      <div class="sol" id="solutionBox">
+        <strong>Método:</strong> <span id="methodName">—</span>
+        <strong>Iteraciones:</strong> <span id="iters">—</span>
+        <strong>‖r‖/‖b‖ final:</strong> <span id="resRel">—</span>
+        <strong>x = (C₁, C₂, C₃):</strong>
+        <span id="x1">—</span><span id="x2">—</span><span id="x3">—</span>
+      </div>
+    </section>
+
+    <!-- TABLA -->
+    <section class="card panel">
+      <div class="section-title">Iteraciones</div>
+      <div class="table-wrap">
+        <table id="iterTable">
+          <thead>
+            <tr>
+              <th>k</th>
+              <th>C₁</th><th>C₂</th><th>C₃</th>
+              <th>‖r‖/‖b‖</th>
+              <th>α</th>
+              <th>β</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="note">En CG verás α y β; en SOR aparecen como “—”.</div>
+
+      <canvas id="chart" class="plot" aria-label="Residuo relativo"></canvas>
+    </section>
+
+    <!-- 3D -->
+    <section class="card panel">
+      <div class="section-title">Planos del sistema en 3D (arrastra para rotar, rueda para zoom)</div>
+      <canvas id="scene" aria-label="Planos 3D"></canvas>
+    </section>
+
+  </main>
+
+<script>
+/* ======== Datos del problema ======== */
+const A = [
+  [ 3, -1,  0],
+  [-1,  3, -1],
+  [ 0, -1,  3]
+];
+const b = [2.0, 0.0, 0.5];
+
+/* ======== utilidades ======== */
+const dot = (u,v)=>u.reduce((s,ui,i)=>s+ui*v[i],0);
+const norm = (v)=>Math.hypot(...v);
+const matVec = (M,v)=>M.map(row=>dot(row,v));
+const sub = (u,v)=>u.map((ui,i)=>ui-v[i]);
+const add = (u,v)=>u.map((ui,i)=>ui+v[i]);
+const scal = (v,a)=>v.map(vi=>vi*a);
+
+/* ======== CG ======== */
+function cg(A,b,{x0=[1,1,1], tol=1e-6, kmax=50}={}){
+  let x = x0.slice();
+  let r = sub(b, matVec(A,x));
+  let p = r.slice();
+  let rr = dot(r,r);
+  const nb = norm(b) || 1;
+  const hist = [];
+  hist.push({k:0, x:x.slice(), rrel: norm(r)/nb, alpha:null, beta:null});
+  for(let k=0;k<kmax;k++){
+    const Ap = matVec(A,p);
+    const denom = dot(p,Ap);
+    if(denom<=0) throw new Error("p^T A p <= 0 (¿A es SPD?)");
+    const alpha = rr/denom;
+    x = add(x, scal(p,alpha));
+    r = sub(r, scal(Ap,alpha));
+    const rrNew = dot(r,r);
+    const rrel = Math.sqrt(rrNew)/nb;
+    const beta = rrNew/rr;
+    hist.push({k:k+1, x:x.slice(), rrel, alpha, beta});
+    if(rrel<=tol) break;
+    p = add(r, scal(p,beta));
+    rr = rrNew;
+  }
+  return {x, hist};
+}
+
+/* ======== SOR ======== */
+function sor(A,b,{omega=1.10, x0=[1,1,1], tol=1e-6, kmax=100}={}){
+  const n = b.length;
+  let x = x0.slice();
+  const nb = norm(b) || 1;
+  const hist = [];
+  let r0 = sub(b, matVec(A,x));
+  hist.push({k:0, x:x.slice(), rrel: norm(r0)/nb, alpha:null, beta:null});
+  for(let k=1;k<=kmax;k++){
+    let xnew = x.slice();
+    for(let i=0;i<n;i++){
+      let sigmaL=0, sigmaU=0;
+      for(let j=0;j<i;j++) sigmaL += A[i][j]*xnew[j];
+      for(let j=i+1;j<n;j++) sigmaU += A[i][j]*x[j];
+      const xgs = (b[i]-sigmaL-sigmaU)/A[i][i];
+      xnew[i] = (1-omega)*x[i] + omega*xgs;
+    }
+    x = xnew;
+    const r = sub(b, matVec(A,x));
+    const rrel = norm(r)/nb;
+    hist.push({k, x:x.slice(), rrel, alpha:null, beta:null});
+    if(rrel<=tol) break;
+  }
+  return {x, hist};
+}
+
+/* ======== UI ======== */
+const el = {
+  methodName: document.getElementById('methodName'),
+  iters: document.getElementById('iters'),
+  resRel: document.getElementById('resRel'),
+  x1: document.getElementById('x1'),
+  x2: document.getElementById('x2'),
+  x3: document.getElementById('x3'),
+  table: document.querySelector('#iterTable tbody'),
+  chart: document.getElementById('chart'),
+  omega: document.getElementById('omega'),
+  tol: document.getElementById('tol'),
+};
+
+function fmt(v){ return (Math.abs(v)<1e-12?0:v).toFixed(6); }
+function fmtSci(v){ return v.toExponential(3); }
+
+function renderResults(name, res){
+  const hist = res.hist;
+  el.methodName.textContent = name;
+  el.iters.textContent = hist[hist.length-1].k;
+  el.resRel.textContent = fmtSci(hist[hist.length-1].rrel);
+  el.x1.textContent = fmt(res.x[0]);
+  el.x2.textContent = fmt(res.x[1]);
+  el.x3.textContent = fmt(res.x[2]);
+
+  // tabla más legible
+  el.table.innerHTML = '';
+  hist.forEach(row=>{
+    const tr = document.createElement('tr');
+    const cells = [
+      row.k,
+      fmt(row.x[0]), fmt(row.x[1]), fmt(row.x[2]),
+      (row.rrel==null?'—':fmtSci(row.rrel)),
+      (row.alpha==null?'—':fmt(row.alpha)),
+      (row.beta==null?'—':fmt(row.beta)),
+    ];
+    cells.forEach((c,i)=>{
+      const td=document.createElement('td');
+      td.textContent=c;
+      if(i>0) td.className='num';
+      tr.appendChild(td);
+    });
+    el.table.appendChild(tr);
+  });
+
+  drawResidualChart(hist);
+  drawScene(res.x);
+}
+
+document.getElementById('btnCG').addEventListener('click', ()=>{
+  const tol = parseFloat(el.tol.value) || 1e-6;
+  const res = cg(A,b,{x0:[1,1,1], tol});
+  renderResults('Gradiente Conjugado (CG)', res);
+});
+document.getElementById('btnSOR').addEventListener('click', ()=>{
+  const omega = parseFloat(el.omega.value) || 1.10;
+  const tol = parseFloat(el.tol.value) || 1e-6;
+  const res = sor(A,b,{omega, x0:[1,1,1], tol});
+  renderResults(`SOR (ω=${omega.toFixed(2)})`, res);
+});
+
+/* ======== Gráfico de residuo ======== */
+function drawResidualChart(hist){
+  const c = el.chart, ctx = c.getContext('2d');
+  const W = c.width = c.clientWidth * window.devicePixelRatio;
+  const H = c.height = c.clientHeight * window.devicePixelRatio;
+  ctx.clearRect(0,0,W,H);
+
+  const vals = hist.map(h=>h.rrel ?? 0);
+  const maxV = Math.max(...vals);
+  const minV = Math.min(...vals);
+  const pad = 36;
+
+  // ejes
+  ctx.strokeStyle = 'rgba(255,255,255,.25)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad, H-pad); ctx.lineTo(W-pad, H-pad);
+  ctx.moveTo(pad, pad); ctx.lineTo(pad, H-pad);
+  ctx.stroke();
+
+  // títulos
+  ctx.fillStyle = 'rgba(255,255,255,.7)';
+  ctx.font = `${12*window.devicePixelRatio}px ui-monospace, monospace`;
+  ctx.fillText('Iteración (k)', W - pad - 90, H - pad + 18);
+  ctx.fillText('‖r‖/‖b‖', 6, pad - 8);
+
+  // línea
+  const n = vals.length;
+  if(n<=1) return;
+  ctx.strokeStyle = '#89c2ff';
+  ctx.lineWidth = 2*window.devicePixelRatio;
+  ctx.beginPath();
+  for(let i=0;i<n;i++){
+    const x = pad + (W-2*pad) * (i/(n-1));
+    const y = H-pad - (H-2*pad) * ((vals[i]-minV)/(maxV-minV || 1));
+    if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#e6f2ff';
+  for(let i=0;i<n;i++){
+    const x = pad + (W-2*pad) * (i/(n-1));
+    const y = H-pad - (H-2*pad) * ((vals[i]-minV)/(maxV-minV || 1));
+    ctx.beginPath(); ctx.arc(x,y,3*window.devicePixelRatio,0,Math.PI*2); ctx.fill();
+  }
+}
+
+/* ======== 3D simple (planos) ======== */
+const scene = document.getElementById('scene');
+const sctx = scene.getContext('2d');
+let yaw=-0.6, pitch=0.9, zoom=120, isDrag=false, lastX=0, lastY=0;
+scene.addEventListener('mousedown', e=>{ isDrag=true; lastX=e.clientX; lastY=e.clientY; });
+window.addEventListener('mouseup', ()=> isDrag=false);
+window.addEventListener('mousemove', e=>{
+  if(!isDrag) return; const dx=e.clientX-lastX, dy=e.clientY-lastY; lastX=e.clientX; lastY=e.clientY;
+  yaw += dx*0.005; pitch += dy*0.005; drawScene(lastSolution);
+});
+scene.addEventListener('wheel', e=>{ e.preventDefault(); zoom *= (1 - e.deltaY*0.001); zoom=Math.max(40,Math.min(400,zoom)); drawScene(lastSolution); }, {passive:false});
+let lastSolution=[0.785714,0.357143,0.285714];
+
+function project([x,y,z]){
+  const cy=Math.cos(yaw), sy=Math.sin(yaw), cx=Math.cos(pitch), sx=Math.sin(pitch);
+  let X = cy*x + sy*z; let Z = -sy*x + cy*z; let Y = y;
+  let Y2 = cx*Y - sx*Z; let Z2 = sx*Y + cx*Z;
+  const f = zoom / (Z2 + 6);
+  return [X*f, Y2*f];
+}
+function drawAxes(){
+  const W=scene.width, H=scene.height;
+  const origin=[0,0,0], axes=[
+    {v:[2.2,0,0], c:'#ff9f9f', name:'C1'},
+    {v:[0,2.2,0], c:'#9fffb0', name:'C2'},
+    {v:[0,0,2.2], c:'#9fc5ff', name:'C3'},
+  ];
+  const o=project(origin);
+  sctx.fillStyle='white'; sctx.beginPath(); sctx.arc(W/2+o[0], H/2-o[1], 3, 0, Math.PI*2); sctx.fill();
+  axes.forEach(a=>{
+    const p=project(a.v); sctx.strokeStyle=a.c; sctx.lineWidth=2;
+    sctx.beginPath(); sctx.moveTo(W/2+o[0], H/2-o[1]); sctx.lineTo(W/2+p[0], H/2-p[1]); sctx.stroke();
+    sctx.fillStyle=a.c; sctx.fillText(a.name, W/2+p[0]+6, H/2-p[1]-6);
+  });
+}
+function drawPlane1(){ // 3x - y + 0z = 2 -> y=3x-2
+  drawGridSurface(({x,z})=>[x, 3*x-2, z], 'rgba(255,120,120,0.32)', 'rgba(255,120,120,0.9)');
+}
+function drawPlane2(){ // -x + 3y - z = 0 -> y=(x+z)/3
+  drawGridSurface(({x,z})=>[x, (x+z)/3, z], 'rgba(120,255,160,0.26)', 'rgba(120,255,160,0.8)');
+}
+function drawPlane3(){ // -y + 3z = 0.5 -> y=3z-0.5
+  drawGridSurface(({x,z})=>[x, 3*z-0.5, z], 'rgba(120,180,255,0.26)', 'rgba(120,180,255,0.8)');
+}
+function drawGridSurface(mapper, fillRGBA, strokeRGBA){
+  const W=scene.width, H=scene.height, range={min:-0.2, max:2.2}, step=0.25;
+  sctx.lineWidth=1; sctx.strokeStyle=strokeRGBA; sctx.fillStyle=fillRGBA;
+  for(let x=range.min; x<=range.max-step; x+=step){
+    for(let z=range.min; z<=range.max-step; z+=step){
+      const p1=mapper({x,z}), p2=mapper({x:x+step,z}), p3=mapper({x:x+step,z:z+step}), p4=mapper({x,z:z+step});
+      if([p1,p2,p3,p4].some(([,Y])=> Y<range.min-0.1 || Y>range.max+0.1)) continue;
+      const q1=project(p1), q2=project(p2), q3=project(p3), q4=project(p4);
+      sctx.beginPath();
+      sctx.moveTo(W/2+q1[0], H/2-q1[1]);
+      sctx.lineTo(W/2+q2[0], H/2-q2[1]);
+      sctx.lineTo(W/2+q3[0], H/2-q3[1]);
+      sctx.lineTo(W/2+q4[0], H/2-q4[1]);
+      sctx.closePath(); sctx.fill(); sctx.stroke();
+    }
+  }
+}
+function drawSolutionPoint(sol){
+  const W=scene.width, H=scene.height, q=project(sol);
+  sctx.fillStyle='#ffe28a'; sctx.strokeStyle='#ffcf5a'; sctx.lineWidth=2;
+  sctx.beginPath(); sctx.arc(W/2+q[0], H/2-q[1], 6, 0, Math.PI*2); sctx.fill(); sctx.stroke();
+  sctx.fillStyle='#fff'; sctx.fillText(`Solución (${fmt(sol[0])}, ${fmt(sol[1])}, ${fmt(sol[2])})`, W/2+q[0]+10, H/2-q[1]-6);
+}
+function drawScene(sol=[0.785714,0.357143,0.285714]){
+  lastSolution = sol.slice();
+  const W=scene.width=scene.clientWidth*window.devicePixelRatio;
+  const H=scene.height=scene.clientHeight*window.devicePixelRatio;
+  sctx.clearRect(0,0,W,H);
+  const g=sctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#0b1228'); g.addColorStop(1,'#0a0f22');
+  sctx.fillStyle=g; sctx.fillRect(0,0,W,H);
+  sctx.fillStyle='rgba(255,255,255,.7)'; sctx.font=`${12*window.devicePixelRatio}px ui-monospace, monospace`;
+  drawAxes(); drawPlane1(); drawPlane2(); drawPlane3(); drawSolutionPoint(sol);
+}
+window.addEventListener('resize', ()=>drawScene(lastSolution));
+drawScene();
+
+/* inicia con CG */
+document.getElementById('btnCG').click();
+</script>
+</body>
+</html>
